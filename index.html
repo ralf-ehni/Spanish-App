@@ -58,6 +58,7 @@ h3{font-size:15px;margin:18px 0 8px;color:var(--ink2);font-weight:600}
 .tile span{font-size:12.5px;color:var(--mute)}
 .seg{display:flex;background:var(--soft);border-radius:14px;padding:4px;gap:4px}
 .seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 6px;cursor:pointer;font-size:14px;min-height:40px}
+.seg.wrap button{flex:1 1 auto;padding:9px 12px}
 .seg button.on{background:var(--card);box-shadow:var(--shadow);color:var(--acc-ink);font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:12px;text-align:center}
@@ -138,37 +139,6 @@ const INTERVALL = [0,0,1,3,7,14]; // Tage bis zur nächsten Abfrage je Fach 1–
 const SESSION_GROESSE = 15;
 const AKZENTE = ['á','é','í','ó','ú','ñ','ü','¿','¡'];
 
-/* Platzhalter-Lektionen – werden später durch die Buchlektionen ersetzt */
-const DEMO = {
-  lektionen:[
-    {id:'L01',nr:1,titel:'¡Hola!',grammatik:['Verb ser','Personalpronomen','Fragewörter ¿cómo? ¿de dónde?']},
-    {id:'L02',nr:2,titel:'Mi familia',grammatik:['Verb tener','Possessivbegleiter mi / tu / su','Plural der Nomen']},
-    {id:'L03',nr:3,titel:'En el instituto',grammatik:['Verben auf -ar','hay','estar + Ortsangabe']}
-  ],
-  vokabeln:[
-    ['L01','hola','hallo','Ausdruck'],['L01','adiós','tschüss','Ausdruck'],['L01','¿Qué tal?','Wie geht\'s?','Ausdruck'],
-    ['L01','me llamo','ich heiße','Ausdruck'],['L01','el amigo','der Freund','Nomen'],['L01','la amiga','die Freundin','Nomen'],
-    ['L01','ser','sein','Verb'],['L01','¿de dónde?','woher?','Fragewort'],['L01','Alemania','Deutschland','Nomen'],
-    ['L01','España','Spanien','Nomen'],['L01','bien','gut','Adverb'],
-    ['L02','el padre','der Vater','Nomen'],['L02','la madre','die Mutter','Nomen'],['L02','el hermano','der Bruder','Nomen'],
-    ['L02','la hermana','die Schwester','Nomen'],['L02','los padres','die Eltern','Nomen'],['L02','tener','haben','Verb'],
-    ['L02','el perro','der Hund','Nomen'],['L02','el gato','die Katze, der Kater','Nomen'],['L02','grande','groß','Adjektiv'],
-    ['L02','pequeño, pequeña','klein','Adjektiv'],['L02','vivir','wohnen, leben','Verb'],['L02','la casa','das Haus','Nomen'],
-    ['L03','el instituto','die Schule','Nomen'],['L03','la clase','die Klasse, der Unterricht','Nomen'],['L03','hablar','sprechen','Verb'],
-    ['L03','estudiar','lernen','Verb'],['L03','el profesor','der Lehrer','Nomen'],['L03','la profesora','die Lehrerin','Nomen'],
-    ['L03','el libro','das Buch','Nomen'],['L03','el cuaderno','das Heft','Nomen'],['L03','hay','es gibt','Ausdruck'],
-    ['L03','estar','sein, sich befinden','Verb'],['L03','la mochila','der Rucksack','Nomen'],['L03','difícil','schwierig','Adjektiv']
-  ],
-  verben:{
-    ser:['soy','eres','es','somos','sois','son'],
-    tener:['tengo','tienes','tiene','tenemos','tenéis','tienen'],
-    vivir:['vivo','vives','vive','vivimos','vivís','viven'],
-    hablar:['hablo','hablas','habla','hablamos','habláis','hablan'],
-    estudiar:['estudio','estudias','estudia','estudiamos','estudiáis','estudian'],
-    estar:['estoy','estás','está','estamos','estáis','están']
-  }
-};
-
 const ABZEICHEN = [
   {id:'start',   t:'Erste Runde',       d:'Die erste Lernrunde geschafft'},
   {id:'ziel',    t:'Tagesziel',         d:'Zum ersten Mal das Tagesziel erreicht'},
@@ -192,18 +162,8 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 function toast(msg,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),ms);}
 
 /* ============ Daten & Speichern ============ */
-function demoInhalt(){
-  const cnt={};
-  return {
-    lektionen:DEMO.lektionen.map(l=>({...l})),
-    vokabeln:DEMO.vokabeln.map(([lek,es,de,wa])=>{cnt[lek]=(cnt[lek]||0)+1;
-      const v={id:lek+'-'+pad(cnt[lek],3),lektion:lek,es,de,wortart:wa,quelle:'buch'};
-      if(DEMO.verben[es]) v.formen={praesens:DEMO.verben[es]};
-      return v;})
-  };
-}
 function neuerStand(){
-  return {schema:SCHEMA,inhalt:demoInhalt(),lernstand:{},
+  return {schema:SCHEMA,inhalt:{stand:'',lektionen:[],vokabeln:[]},lernstand:{},
     spiel:{serie:0,letzterTag:null,joker:1,jokerWoche:wochenKey(),heute:{tag:heute(),n:0},ziel:20,abzeichen:[],konjRichtig:0},
     einst:{richtung:'es-de'}};
 }
@@ -221,8 +181,10 @@ S = laden();
 
 /* ============ Lernlogik ============ */
 const L = () => S.inhalt.lektionen.slice().sort((a,b)=>a.nr-b.nr);
-const vokVon = ids => S.inhalt.vokabeln.filter(v=>ids.includes(v.lektion));
+const vokVon = (ids,abschnitt) => S.inhalt.vokabeln.filter(v=>ids.includes(v.lektion)&&(!abschnitt||v.abschnitt===abschnitt));
+const abschnitteVon = lid => [...new Set(vokVon([lid]).map(v=>v.abschnitt).filter(Boolean))];
 const lek = id => S.inhalt.lektionen.find(l=>l.id===id);
+const lekName = l => l.typ==='grund' ? l.titel : (l.titel===('Unidad '+l.nr) ? l.titel : 'Unidad '+l.nr+': '+l.titel);
 const key = (v,dir) => v.id+'|'+dir;
 const stand = k => S.lernstand[k] || null;
 
@@ -266,19 +228,46 @@ function gibAbzeichen(id){
   setTimeout(()=>{spray(a.t);toast('Neues Abzeichen: '+a.t);},300);
 }
 
-/* Antwort prüfen: richtig / fast richtig (Akzent, Artikel, Tippfehler) / falsch */
-const ohneAkzent = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ñ/g,'n');
-const norm = s => String(s).toLowerCase().replace(/[¿¡?!.,;:"']/g,'').replace(/\s+/g,' ').trim();
+/* Antwort prüfen: richtig / fast richtig (Akzent, Artikel, Tippfehler) / falsch
+   Buchschreibweise: Alternativen mit „;“, Varianten mit „/“ (el/la, buenas/malas, el experto/la experta),
+   Formen „tonto, -a“, Klammern „quizá(s)“, „(aus)tauschen“, Platzhalter algo/alguien/etw./jdm */
+const ohneAkzent = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'');
+const norm = s => String(s).toLowerCase().replace(/[¿¡?!.,;:"'„“”…]/g,' ').replace(/\s+/g,' ').trim();
 const ohneArtikel = s => s.replace(/^(el|la|los|las|un|una|der|die|das|ein|eine)\s+/,'');
+const ART=/^(el|la|los|las|der|die|das)\s/i;
+function kern(s){ // ohne Platzhalter – „tener miedo de algo/de alguien“ → „tener miedo de“
+  return norm(s.replace(/\b(mit|über|an|auf|vor|von|nach|in|gegen|bei|für)\s+(jdm|jdn|etw\.?)(\/(jdm|jdn|etw\.?))?(?=\s|$)/gi,' ').replace(/\/\s*(de |a |en |con )?(algo|alguien|etw\.|jdn|jdm)/gi,' ')
+    .replace(/\b(a |de |en |con )?(algo|alguien)\b/gi,' ').replace(/\b(etw\.?|jdn|jdm|jds|jd)\s/gi,' ').replace(/\s(etw\.?|jdn|jdm|jd)$/i,''));
+}
+function varianten(loesung){
+  let teile=String(loesung).split(';').map(x=>x.trim()).filter(Boolean);
+  const out=new Set();
+  teile.forEach(t=>{
+    let basis=[t];
+    const m=t.match(/^(.*?),\s*-a\b(.*)$/); if(m) basis=[m[1]+m[2], m[1].replace(/o$/,'a')+m[2], t];
+    let liste=[];
+    basis.forEach(b=>{
+      if(/\/\s*(el|la|los|las|der|die|das)\s/i.test(b)&&ART.test(b)) b.split('/').forEach(x=>liste.push(x.trim()));
+      else{ // Token-Varianten wie el/la, buenas/malas
+        let v=[''];
+        b.split(/\s+/).forEach(tok=>{const opts=/^[^/]+\/[^/]+$/.test(tok)&&!/^(algo|alguien|etw\.|jdn|jdm)/i.test(tok.split('/')[1])?tok.split('/'):[tok]; v=v.flatMap(x=>opts.map(o=>(x+' '+o).trim()));});
+        liste.push(...v, b);
+      }
+    });
+    liste.forEach(x=>{ out.add(x); out.add(x.replace(/\(([^)]*)\)/g,'$1')); out.add(x.replace(/\([^)]*\)/g,' ')); });
+  });
+  return [...out].map(norm).filter(Boolean);
+}
 function levenshtein(a,b){const m=a.length,n=b.length;const d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n];}
 function pruefe(eingabe,loesung){
   const e=norm(eingabe); if(!e) return {stufe:'falsch'};
-  const varianten=String(loesung).split(/[,/]/).map(norm).filter(Boolean);
-  varianten.push(norm(loesung));
-  for(const v of varianten){ if(e===v) return {stufe:'richtig'}; }
-  for(const v of varianten){ if(ohneAkzent(e)===ohneAkzent(v)) return {stufe:'fast',hinweis:'Achte auf die Akzente: '+v}; }
-  for(const v of varianten){ if(ohneAkzent(ohneArtikel(e))===ohneAkzent(ohneArtikel(v))) return {stufe:'fast',hinweis:'Der Artikel gehört dazu: '+v}; }
-  for(const v of varianten){ if(v.length>4 && levenshtein(ohneAkzent(e),ohneAkzent(v))===1) return {stufe:'fast',hinweis:'Kleiner Tippfehler – richtig ist: '+v}; }
+  const vs=varianten(loesung), voll=String(loesung);
+  if(vs.includes(e)) return {stufe:'richtig'};
+  const ek=kern(eingabe);
+  if(vs.some(v=>kern(v)===ek && ek)) return {stufe:'richtig',hinweis:'Vollständig: '+voll};
+  if(vs.some(v=>ohneAkzent(v)===ohneAkzent(e)||ohneAkzent(kern(v))===ohneAkzent(ek))) return {stufe:'fast',hinweis:'Achte auf die Akzente: '+voll};
+  if(vs.some(v=>ohneAkzent(ohneArtikel(v))===ohneAkzent(ohneArtikel(e)))) return {stufe:'fast',hinweis:'Der Artikel gehört dazu: '+voll};
+  if(vs.some(v=>v.length>4&&levenshtein(ohneAkzent(e),ohneAkzent(v))===1)) return {stufe:'fast',hinweis:'Kleiner Tippfehler – richtig ist: '+voll};
   return {stufe:'falsch'};
 }
 
@@ -348,10 +337,11 @@ V.home = () => {
     <p class="note" style="margin:10px 2px 0">Mischt fällige Karten aus allen Lektionen – ideal für fünf Minuten zwischendurch.</p>
   </div>
   <h3>Lektionen</h3>
+  ${L().length?'':`<div class="card empty">Noch keine Lektionen da.<br><span class="note">${sync.token?'Sie werden gerade aus GitHub geladen …':'In den Einstellungen mit GitHub verbinden – dann werden sie geladen.'}</span></div>`}
   ${L().map(l=>{const p=fortschritt(l.id);return `
     <div class="card"><button class="lesson" data-act="lektion" data-id="${l.id}" style="background:none;padding:0">
-      <div class="nr">${l.nr}</div>
-      <div class="mid"><div class="ti">${esc(l.titel)}</div><div class="bar"><i style="width:${p}%"></i></div></div>
+      <div class="nr" ${l.typ==='grund'?'style="font-size:14px"':''}>${l.typ==='grund'?'GW':l.nr}</div>
+      <div class="mid"><div class="ti">${esc(l.typ==='grund'?l.titel:lekName(l))}</div><div class="bar"><i style="width:${p}%"></i></div></div>
       <div class="pc">${p} %</div></button></div>`;}).join('')}
   <h3>Mehr</h3>
   <div class="grid2">
@@ -364,15 +354,16 @@ V.home = () => {
 };
 
 V.lektion = () => {
-  const l=lek(view.id); const vs=vokVon([l.id]); const verben=vs.filter(v=>v.formen);
+  const l=lek(view.id); if(!l) return V.home(); const ab=view.ab||''; const vs=vokVon([l.id],ab); const verben=vs.filter(v=>v.formen); const abs=abschnitteVon(l.id);
   const fae=anzahlFaellig([l.id],['es-de','de-es']);
   return `
-  <h2>Lektion ${l.nr}: ${esc(l.titel)}</h2>
+  <h2>${esc(lekName(l))}</h2>
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="note">${vs.length} Wörter · ${fae} fällig</span><span class="note">${fortschritt(l.id)} % gelernt</span></div>
     <div class="bar"><i style="width:${fortschritt(l.id)}%"></i></div>
-    <div style="margin-top:12px">${l.grammatik.map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</div>
+    <div style="margin-top:12px">${l.grammatik.length?l.grammatik.map(g=>`<span class="chip">${esc(g)}</span>`).join(''):'<span class="note">Grammatikthemen folgen mit dem Inhaltsverzeichnis.</span>'}</div>
   </div>
+  ${abs.length>1?`<h3>${l.typ==='grund'?'Thema':'Abschnitt'}</h3><div class="seg wrap" style="flex-wrap:wrap">${[['','Alle'],...abs.map(a=>[a,a])].map(([k,t])=>`<button data-act="abschnitt" data-ab="${esc(k)}" class="${ab===k?'on':''}">${esc(t)}</button>`).join('')}</div>`:''}
   <h3>Richtung</h3>
   ${richtungSeg()}
   <h3>Üben</h3>
@@ -383,7 +374,8 @@ V.lektion = () => {
     <button class="btn tile" data-act="test"><div class="ic">${IC.test}</div><b>Testvorbereitung</b><span>Quiz und ChatGPT</span></button>
   </div>
   <h3>Wortliste</h3>
-  <div class="card">${vs.map(v=>`<div class="list-item"><span>${esc(v.es)}${v.quelle==='eigen'?' <span class="chip" style="margin:0">eigen</span>':''}</span><span class="de">${esc(v.de)}</span></div>`).join('')||'<div class="empty">Noch keine Wörter.</div>'}</div>`;
+  ${vs.length>60?`<div class="card"><p class="note" style="margin:0">${vs.length} Wörter – wähle oben ein ${l.typ==='grund'?'Thema':'Abschnitt'}, um die Liste zu sehen.</p></div>`:''}
+  <div class="card" ${vs.length>60?'style="display:none"':''}>${vs.map(v=>`<div class="list-item"><span>${esc(v.es)}${v.hinweis?` <span class="note">(${esc(v.hinweis)})</span>`:''}${v.quelle==='eigen'?' <span class="chip" style="margin:0">eigen</span>':''}</span><span class="de">${esc(v.de)}</span></div>`).join('')||'<div class="empty">Noch keine Wörter.</div>'}</div>`;
 };
 function richtungSeg(){
   const r=S.einst.richtung;
@@ -392,10 +384,10 @@ function richtungSeg(){
 
 /* --- Lernrunde (Karteikarten & Schreiben) --- */
 let runde=null;
-function starteRunde(ids,modus){
+function starteRunde(ids,modus,ab){
   const dirs=S.einst.richtung==='mix'?['es-de','de-es']:[S.einst.richtung];
   let items=[];
-  vokVon(ids).forEach(v=>dirs.forEach(d=>items.push({v,dir:d,k:key(v,d)})));
+  vokVon(ids,ab).forEach(v=>dirs.forEach(d=>items.push({v,dir:d,k:key(v,d)})));
   const faelligAlt=items.filter(i=>stand(i.k)&&faellig(i.k)).sort((a,b)=>stand(a.k).faellig.localeCompare(stand(b.k).faellig));
   const neu=shuffle(items.filter(i=>!stand(i.k)));
   let auswahl=[...faelligAlt,...neu].slice(0,SESSION_GROESSE);
@@ -404,7 +396,7 @@ function starteRunde(ids,modus){
   runde={modus,queue:shuffle(auswahl),gesamt:auswahl.length,erledigt:0,richtig:0,offen:false,feedback:null,falschZaehler:{}};
   go('runde',{});
 }
-function frage(i){return i.dir==='es-de'?{q:i.v.es,a:i.v.de,lab:'Spanisch → Deutsch'}:{q:i.v.de,a:i.v.es,lab:'Deutsch → Spanisch'};}
+function frage(i){return i.dir==='es-de'?{q:i.v.es,a:i.v.de,lab:'Spanisch → Deutsch'}:{q:i.v.de,a:i.v.es+(i.v.hinweis?' ('+i.v.hinweis+')':''),pruef:i.v.es,lab:'Deutsch → Spanisch'};}
 V.runde = () => {
   if(!runde.queue.length) return rundeEnde();
   const i=runde.queue[0], f=frage(i);
@@ -428,7 +420,7 @@ V.runde = () => {
     :'<div class="grid2"><button class="btn" data-act="weissnicht">Weiß ich nicht</button><button class="btn primary" data-act="pruefen">Prüfen</button></div>'}</div>`;
 };
 function feedbackHTML(fb,loesung){
-  if(fb.stufe==='richtig') return `<div class="fb ok">Richtig! ¡Muy bien!</div>`;
+  if(fb.stufe==='richtig') return `<div class="fb ok">Richtig! ¡Muy bien!${fb.hinweis?' <span style="color:var(--ink2)">'+esc(fb.hinweis)+'</span>':''}</div>`;
   if(fb.stufe==='fast') return `<div class="fb warn">Fast richtig – zählt. ${esc(fb.hinweis)}</div>`;
   return `<div class="fb err">Leider nicht. Richtig ist: <b>${esc(loesung)}</b></div>`;
 }
@@ -454,10 +446,10 @@ function rundeEnde(){
 
 /* --- Konjugieren --- */
 let konj=null;
-function starteKonj(ids){
-  const verben=vokVon(ids).filter(v=>v.formen);
+function starteKonj(ids,ab){
+  const verben=vokVon(ids,ab).filter(v=>v.formen);
   const aufgaben=shuffle(verben.flatMap(v=>PERSONEN.map((p,ix)=>({v,ix})))).slice(0,12);
-  konj={ids,aufgaben,gesamt:aufgaben.length,richtig:0,feedback:null};
+  konj={ids,ab,aufgaben,gesamt:aufgaben.length,richtig:0,feedback:null};
   go('konj',{});
 }
 V.konj = () => {
@@ -465,7 +457,7 @@ V.konj = () => {
     <div class="grid2"><button class="btn" data-act="home">Zur Startseite</button><button class="btn primary" data-act="konjNochmal">Noch eine Runde</button></div>`;
   const a=konj.aufgaben[0], fb=konj.feedback, loes=a.v.formen.praesens[a.ix];
   return `<div class="prog"><span>${konj.gesamt-konj.aufgaben.length} / ${konj.gesamt}</span><div class="bar"><i style="width:${(konj.gesamt-konj.aufgaben.length)/konj.gesamt*100}%"></i></div><span>Präsens</span></div>
-  <div class="card flash" style="min-height:160px;cursor:default"><div class="dir">${esc(a.v.es)} · ${esc(a.v.de)}</div><div class="q">${esc(PERSONEN[a.ix])} …</div></div>
+  <div class="card flash" style="min-height:160px;cursor:default"><div class="dir">${esc(a.v.es)} · ${esc(a.v.de)}</div><div class="q">${esc(a.v.formen.inf||a.v.es)}<br><span style="font-size:22px;color:var(--ink2)">${esc(PERSONEN[a.ix])} …</span></div></div>
   <input class="inp" id="antwort" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Verbform" ${fb?'disabled':''}>
   ${!fb?`<div class="keys">${AKZENTE.slice(0,7).map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}
   ${fb?feedbackHTML(fb,loes):''}
@@ -487,7 +479,7 @@ function starteQuiz(id){
 }
 V.test = () => {
   const l=lek(view.id);
-  return `<h2>Testvorbereitung · Lektion ${l.nr}</h2>
+  return `<h2>Testvorbereitung · ${esc(lekName(l))}</h2>
   <div class="card"><b>Schnelltest in der App</b><p class="note">10 Fragen zum Ankreuzen, gemischt in beide Richtungen.</p><button class="btn primary block" data-act="quiz" data-id="${l.id}">Quiz starten</button></div>
   <h3>Mit ChatGPT üben</h3>
   <p class="lead" style="font-size:14px">Tippe auf eine Übung. Der Auftrag wird kopiert – dann ChatGPT öffnen, einfügen, los geht's. ChatGPT kennt dann deine Lektion, deinen Wortschatz und deine Problemwörter.</p>
@@ -518,8 +510,8 @@ function gptAuftrag(art,id){
   const schwach=vokVon(bisher).filter(v=>['es-de','de-es'].some(d=>{const s=stand(key(v,d));return s&&s.f>0&&s.fach<3;})).map(v=>v.es);
   const kopf=`Du bist mein geduldiger Spanisch-Nachhilfelehrer. Ich gehe aufs Gymnasium in Baden-Württemberg (Klasse 7/8), Spanisch ist meine zweite Fremdsprache. Antworte auf Deutsch, Beispiele und Übungen auf Spanisch.
 
-Aktuelle Lektion: ${l.nr} „${l.titel}“
-Grammatik dieser Lektion: ${l.grammatik.join(', ')}
+Aktuelle Lektion: ${lekName(l)}
+Grammatik dieser Lektion: ${l.grammatik.length?l.grammatik.join(', '):'nicht angegeben – wähle passende Themen für das 2. bis 3. Lernjahr, die zum Wortschatz passen'}
 Wortschatz, den ich kenne (bitte nur diese Wörter verwenden, außer ganz einfachen Wörtern wie y, o, en, con): ${wortschatz}
 ${schwach.length?'Diese Wörter kann ich noch nicht gut, bau sie bitte öfter ein: '+schwach.join(', '):''}
 
@@ -548,7 +540,7 @@ V.gpt = () => `<h2>Auftrag ist kopiert</h2>
 V.eigen = () => `<h2>Wort ergänzen</h2>
   <div class="card">
     <label class="note">Lektion</label>
-    <select class="inp" id="eLek" style="font-size:16px;margin:6px 0 12px">${L().map(l=>`<option value="${l.id}" ${l.id===(view.lek||S.einst.letzteLektion)?'selected':''}>Lektion ${l.nr}: ${esc(l.titel)}</option>`).join('')}</select>
+    <select class="inp" id="eLek" style="font-size:16px;margin:6px 0 12px">${L().map(l=>`<option value="${l.id}" ${l.id===(view.lek||S.einst.letzteLektion)?'selected':''}>${esc(lekName(l))}</option>`).join('')}</select>
     <label class="note">Spanisch</label>
     <input class="inp" id="eEs" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin:6px 0 4px" placeholder="z. B. la pizarra">
     <div class="keys">${AKZENTE.map(a=>`<button data-act="key" data-k="${a}" data-ziel="eEs">${a}</button>`).join('')}</div>
@@ -566,16 +558,19 @@ Antworte NUR mit einem JSON-Codeblock in genau diesem Format, ohne weitere Erkl�
 {
   "lektion": {"nr": ${nr}, "titel": "Titel der Lektion", "grammatik": ["Grammatikthema 1", "Grammatikthema 2"]},
   "vokabeln": [
-    {"es": "el amigo", "de": "der Freund", "wortart": "Nomen"},
-    {"es": "hablar", "de": "sprechen", "wortart": "Verb", "praesens": ["hablo","hablas","habla","hablamos","habláis","hablan"]}
+    {"es": "el amigo", "de": "der Freund", "wortart": "Nomen", "abschnitt": "Primer paso"},
+    {"es": "pedir perdón a alguien", "de": "sich bei jdm entschuldigen", "wortart": "Verb", "abschnitt": "Bloque B", "hinweis": "-i-", "infinitiv": "pedir", "praesens": ["pido","pides","pide","pedimos","pedís","piden"]}
   ]
 }
 
 Regeln:
 - Bei Nomen immer den spanischen und deutschen Artikel mitschreiben.
-- Mehrere deutsche Bedeutungen mit Komma trennen.
+- Mehrere deutsche Bedeutungen mit Semikolon trennen, genau wie im Buch.
+- "abschnitt" ist die Überschrift im Buch (z. B. Primer paso, Bloque A, Bloque B).
+- Hinweise in Klammern wie (-i-), (c-qu) oder (irr.) nicht ins Wort schreiben, sondern in "hinweis".
+- Beispielsätze (blau gedruckt) und die englischen/französischen/lateinischen Vergleichswörter weglassen.
 - Spanische Akzente und ñ genau übernehmen.
-- Bei Verben "praesens" mit allen 6 Formen (yo, tú, él, nosotros, vosotros, ellos) angeben.
+- Bei Verben "infinitiv" und "praesens" mit allen 6 Formen (yo, tú, él, nosotros, vosotros, ellos) angeben, bei reflexiven Verben mit Pronomen (me alegro …).
 - Wortart ist eins von: Nomen, Verb, Adjektiv, Adverb, Ausdruck, Fragewort, Sonstiges.
 - Titel und Grammatik nur angeben, wenn sie auf dem Foto erkennbar sind, sonst leer lassen.`;
 }
@@ -601,7 +596,7 @@ function importVerarbeiten(text){
   const d=JSON.parse(roh.slice(a,b+1));
   if(!d.lektion||!Number.isFinite(+d.lektion.nr)) throw new Error('Die Lektionsnummer fehlt.');
   if(!Array.isArray(d.vokabeln)||!d.vokabeln.length) throw new Error('Es sind keine Vokabeln enthalten.');
-  const nr=+d.lektion.nr, id='L'+pad(nr,2);
+  const nr=+d.lektion.nr, id='U'+pad(nr,2);
   let l=lek(id);
   if(!l){l={id,nr,titel:d.lektion.titel||('Lektion '+nr),grammatik:Array.isArray(d.lektion.grammatik)?d.lektion.grammatik.filter(Boolean):[]};S.inhalt.lektionen.push(l);}
   else{ if(d.lektion.titel) l.titel=d.lektion.titel; if(Array.isArray(d.lektion.grammatik)&&d.lektion.grammatik.length) l.grammatik=d.lektion.grammatik; }
@@ -611,10 +606,11 @@ function importVerarbeiten(text){
     if(!x||!x.es||!x.de) return;
     if(vorhanden.has(norm(x.es))){doppelt++;return;}
     seq++; const v={id:id+'-'+pad(seq,3),lektion:id,es:String(x.es).trim(),de:String(x.de).trim(),wortart:x.wortart||'',quelle:'buch'};
-    if(Array.isArray(x.praesens)&&x.praesens.length===6) v.formen={praesens:x.praesens.map(String)};
+    if(x.abschnitt) v.abschnitt=String(x.abschnitt); if(x.hinweis) v.hinweis=String(x.hinweis);
+    if(Array.isArray(x.praesens)&&x.praesens.length===6) v.formen={inf:x.infinitiv||v.es.split(' ')[0],praesens:x.praesens.map(String)};
     S.inhalt.vokabeln.push(v); vorhanden.add(norm(v.es)); neu++;
   });
-  speichern();
+  S.inhalt.stand=new Date().toISOString(); speichern();
   return {l,neu,doppelt};
 }
 
@@ -647,8 +643,8 @@ V.einst = () => `<h2>Einstellungen</h2>
     <div class="grid2"><button class="btn" data-act="export">Herunterladen</button><button class="btn" data-act="importBackup">Laden</button></div>
     <input type="file" id="backupFile" accept="application/json,.json" style="display:none">
   </div>
-  <h3>Prototyp</h3>
-  <div class="card"><button class="btn block" data-act="reset">Alles zurücksetzen</button><p class="note" style="margin-bottom:0">Setzt Lernstand und Inhalte auf die Beispiel-Lektionen zurück.</p></div>`;
+  <h3>Neu anfangen</h3>
+  <div class="card"><button class="btn block" data-act="reset">Alles zurücksetzen</button><p class="note" style="margin-bottom:0">Löscht den Lernstand auf diesem Gerät und in GitHub. Die Lektionen werden danach neu aus GitHub geladen.</p></div>`;
 
 
 /* ============ GitHub-Synchronisation ============
@@ -693,9 +689,16 @@ async function testeVerbindung(){
 /* Zusammenführen: nichts geht verloren, wenn auf zwei Geräten gelernt wurde */
 function mergeListe(lokal,remote){const m=new Map(lokal.map(x=>[x.id,x]));remote.forEach(x=>m.set(x.id,x));return [...m.values()];}
 function mergeInhalt(remote){
-  S.inhalt.lektionen=mergeListe(S.inhalt.lektionen,remote.lektionen||[]);
-  S.inhalt.vokabeln=mergeListe(S.inhalt.vokabeln,remote.vokabeln||[]);
+  if((remote.stand||'')>(S.inhalt.stand||'')){ // neuer Inhalt aus GitHub (z. B. neue Buchlektionen): ersetzt, eigene Wörter bleiben
+    const rl=new Set((remote.lektionen||[]).map(l=>l.id)), rv=new Set((remote.vokabeln||[]).map(v=>v.id));
+    const behalten=S.inhalt.vokabeln.filter(v=>v.quelle==='eigen'&&!rv.has(v.id)&&rl.has(v.lektion));
+    S.inhalt={stand:remote.stand,lektionen:remote.lektionen||[],vokabeln:[...(remote.vokabeln||[]),...behalten]};
+  } else {
+    S.inhalt.lektionen=mergeListe(S.inhalt.lektionen,remote.lektionen||[]);
+    S.inhalt.vokabeln=mergeListe(S.inhalt.vokabeln,remote.vokabeln||[]);
+  }
 }
+function bereinigen(){ const ids=new Set(S.inhalt.vokabeln.map(v=>v.id)); for(const k in S.lernstand){ if(!ids.has(k.split('|')[0])) delete S.lernstand[k]; } }
 function mergeLern(remote){
   const rl=remote.lernstand||{};
   for(const k in rl){const a=S.lernstand[k],b=rl[k];
@@ -731,9 +734,10 @@ async function syncJetzt(opt={}){
       try{
         const [ri,rl]=await Promise.all([holeDatei(PFAD.inhalt),holeDatei(PFAD.lern)]);
         const vorher=JSON.stringify(S);
-        if(!opt.force){ if(ri) mergeInhalt(ri.data); if(rl) mergeLern(rl.data); }
-        speichernLokal();
-        const inhaltNeu={schema:SCHEMA,lektionen:S.inhalt.lektionen,vokabeln:S.inhalt.vokabeln};
+        if(ri&&(!opt.force||!S.inhalt.lektionen.length)) mergeInhalt(ri.data);
+        if(!opt.force&&rl) mergeLern(rl.data);
+        bereinigen(); speichernLokal();
+        const inhaltNeu={schema:SCHEMA,stand:S.inhalt.stand||'',lektionen:S.inhalt.lektionen,vokabeln:S.inhalt.vokabeln};
         if(opt.force||!ri||canon(ri.data)!==canon(inhaltNeu))
           await schreibeDatei(PFAD.inhalt,JSON.stringify(inhaltNeu,null,1),ri&&ri.sha,'Inhalte aktualisiert');
         if(opt.force||!rl||canon(rl.data)!==canon(teilLern()))
@@ -776,34 +780,35 @@ document.addEventListener('click', async e=>{
   const a=el.dataset.act;
   switch(a){
     case 'home': verlauf.length=0; view={name:'home'}; render(); break;
-    case 'schnell': starteRunde(L().map(l=>l.id),'karten'); break;
+    case 'schnell': if(!L().length){toast('Noch keine Lektionen da.');break;} starteRunde(L().map(l=>l.id),'karten'); break;
     case 'lektion': S.einst.letzteLektion=el.dataset.id; speichern(); go('lektion',{id:el.dataset.id}); break;
     case 'richtung': S.einst.richtung=el.dataset.r; speichern(); render(); break;
-    case 'start': starteRunde([view.id],el.dataset.modus); break;
+    case 'start': starteRunde([view.id],el.dataset.modus,view.ab); break;
+    case 'abschnitt': view.ab=el.dataset.ab; render(); break;
     case 'aufdecken': if(!runde.offen){runde.offen=true;render();} break;
     case 'karte': rundeAntwort(el.dataset.ok==='1'); break;
     case 'key': { const z=$('#'+(el.dataset.ziel||'antwort')); if(z&&!z.disabled){const p=z.selectionStart??z.value.length; z.value=z.value.slice(0,p)+el.dataset.k+z.value.slice(z.selectionEnd??p); z.focus(); z.setSelectionRange(p+1,p+1);} break; }
-    case 'pruefen': { const i=runde.queue[0]; runde.feedback=pruefe($('#antwort').value,frage(i).a); runde.feedback.eingabe=$('#antwort').value; render(); $('#antwort').value=runde.feedback.eingabe; break; }
+    case 'pruefen': { const i=runde.queue[0]; runde.feedback=pruefe($('#antwort').value,frage(i).pruef||frage(i).a); runde.feedback.eingabe=$('#antwort').value; render(); $('#antwort').value=runde.feedback.eingabe; break; }
     case 'weissnicht': runde.feedback={stufe:'falsch',eingabe:''}; render(); break;
     case 'doch': runde.feedback.stufe='richtig'; rundeAntwort(true); break;
     case 'weiter': rundeAntwort(runde.feedback.stufe!=='falsch'); break;
-    case 'nochmal': { const prev=verlauf.pop()||{name:'home'}; view=prev; starteRunde(prev.name==='lektion'?[prev.id]:L().map(l=>l.id),runde.modus); break; }
-    case 'konj': starteKonj([view.id]); break;
+    case 'nochmal': { const prev=verlauf.pop()||{name:'home'}; view=prev; starteRunde(prev.name==='lektion'?[prev.id]:L().map(l=>l.id),runde.modus,prev.ab); break; }
+    case 'konj': starteKonj([view.id],view.ab); break;
     case 'konjPruefen': { const a2=konj.aufgaben[0]; const val=$('#antwort').value; konj.feedback=pruefe(val,a2.v.formen.praesens[a2.ix]); konj.feedback.eingabe=val; render(); $('#antwort').value=val; break; }
     case 'konjWeiter': { const ok=konj.feedback.stufe!=='falsch'; if(ok){konj.richtig++;S.spiel.konjRichtig++; if(S.spiel.konjRichtig>=50)gibAbzeichen('konj50');} aktivitaet(); konj.aufgaben.shift(); konj.feedback=null; render(); break; }
-    case 'konjNochmal': view=verlauf.pop()||{name:'home'}; starteKonj(konj.ids); break;
+    case 'konjNochmal': view=verlauf.pop()||{name:'home'}; starteKonj(konj.ids,konj.ab); break;
     case 'test': go('test',{id:view.id}); break;
     case 'quiz': if(view.name==='quiz') view=verlauf.pop()||{name:'home'}; starteQuiz(el.dataset.id); break;
     case 'mc': { const f=quiz.fragen[quiz.pos]; f.gewaehlt=+el.dataset.ix; if(f.optionen[f.gewaehlt]===f.richtig) quiz.punkte++; bewerte(key(f.v,f.dir),f.optionen[f.gewaehlt]===f.richtig); render(); break; }
     case 'mcWeiter': quiz.pos++; render(); break;
     case 'gpt': { const t=gptAuftrag(el.dataset.art,el.dataset.id); const ok=await kopiere(t); go('gpt',{text:t}); if(!ok) toast('Kopieren hat nicht geklappt – bitte unten von Hand kopieren.'); break; }
-    case 'eigen': go('eigen',{lek:view.id}); break;
+    case 'eigen': if(!L().length){toast('Zuerst braucht es mindestens eine Lektion.');break;} go('eigen',{lek:view.id}); break;
     case 'eigenSpeichern': {
       const es=$('#eEs').value.trim(), de=$('#eDe').value.trim(), lid=$('#eLek').value;
       if(!es||!de){toast('Bitte Spanisch und Deutsch ausfüllen.');break;}
       const n=vokVon([lid]).filter(v=>v.quelle==='eigen').length+1;
       S.inhalt.vokabeln.push({id:lid+'-E'+pad(n,3),lektion:lid,es,de,wortart:'',quelle:'eigen'});
-      S.einst.letzteLektion=lid; speichern(); toast('„'+es+'“ ist jetzt in Lektion '+lek(lid).nr+'.');
+      S.einst.letzteLektion=lid; S.inhalt.stand=new Date().toISOString(); speichern(); toast('„'+es+'“ ist jetzt in '+lekName(lek(lid))+'.');
       $('#eEs').value=''; $('#eDe').value=''; $('#eEs').focus(); break; }
     case 'import': go('import'); break;
     case 'importKopie': { const nr=+$('#iNr').value||1; const ok=await kopiere(importAuftrag(nr)); toast(ok?'Auftrag kopiert – jetzt in ChatGPT einfügen und das Foto anhängen.':'Kopieren hat nicht geklappt.'); break; }
@@ -820,7 +825,7 @@ document.addEventListener('click', async e=>{
       const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
       const u=URL.createObjectURL(blob); const lnk=document.createElement('a'); lnk.href=u; lnk.download='vamos-sicherung-'+heute()+'.json'; document.body.appendChild(lnk); lnk.click(); lnk.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000); break; }
     case 'importBackup': $('#backupFile').click(); break;
-    case 'reset': { const alt=S; S=neuerStand(); speichernLokal(); render(); undoToast(alt); if(sync.token) syncJetzt({force:true}); break; }
+    case 'reset': { const alt=S; S=neuerStand(); S.inhalt=JSON.parse(JSON.stringify(alt.inhalt)); speichernLokal(); render(); undoToast(alt); if(sync.token) syncJetzt({force:true}); break; }
     case 'syncVerbinden': {
       sync.owner=$('#sOwner').value.trim(); sync.repo=$('#sRepo').value.trim(); sync.token=$('#sToken').value.trim();
       if(!sync.owner||!sync.repo||!sync.token){toast('Bitte alle drei Felder ausfüllen.');sync.token='';break;}
