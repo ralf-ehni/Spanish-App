@@ -81,6 +81,13 @@ h3{font-size:15px;margin:18px 0 8px;color:var(--ink2);font-weight:600}
 .flash .q{font-size:30px;font-weight:700;line-height:1.25;word-break:break-word}
 .flash .a{font-size:24px;color:var(--acc-ink);margin-top:16px;font-weight:600}
 .flash .hint{font-size:13px;color:var(--mute);margin-top:18px}
+.flash .q.satz{font-size:22px;font-weight:600}
+.flash .a.satz{font-size:19px}
+.flash .sub{font-size:15px;color:var(--ink2);margin-top:12px;font-style:italic}
+.bsp{margin-top:16px;padding:12px 14px;background:var(--soft);border-radius:14px;text-align:left;font-size:15px;line-height:1.45;width:100%;box-sizing:border-box}
+.bsp .de{color:var(--mute);font-style:italic;display:block;margin-top:4px}
+.gap{display:inline-block;min-width:70px;border-bottom:2px solid var(--acc);color:var(--acc-ink);font-weight:700}
+.list-item .bz{display:block;font-size:13px;color:var(--mute);font-style:italic;margin-top:3px}
 .prog{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px;color:var(--mute)}
 .prog .bar{flex:1}
 .inp{width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:14px;font-size:20px;outline:none}
@@ -199,6 +206,7 @@ function bewerte(k,richtig){
 }
 function sitzt(v){return ['es-de','de-es'].every(d=>(stand(key(v,d))||{}).fach>=3);}
 function fortschritt(lid){const vs=vokVon([lid]);if(!vs.length)return 0;let p=0;vs.forEach(v=>['es-de','de-es'].forEach(d=>{const f=(stand(key(v,d))||{}).fach||0;p+=Math.min(f,3)/3;}));return Math.round(p/(vs.length*2)*100);}
+function fortschrittSaetze(lid){const vs=vokVon([lid]).filter(v=>v.beispiel);if(!vs.length)return null;let p=0;vs.forEach(v=>['s-es-de','s-de-es'].forEach(d=>{const f=(stand(key(v,d))||{}).fach||0;p+=Math.min(f,3)/3;}));return Math.round(p/(vs.length*2)*100);}
 function anzahlFaellig(ids,dirs){let n=0;vokVon(ids).forEach(v=>dirs.forEach(d=>{const s=stand(key(v,d));if(s&&s.faellig<=heute())n++;}));return n;}
 
 /* Lernserie, Tagesziel, Abzeichen */
@@ -232,7 +240,7 @@ function gibAbzeichen(id){
    Buchschreibweise: Alternativen mit „;“, Varianten mit „/“ (el/la, buenas/malas, el experto/la experta),
    Formen „tonto, -a“, Klammern „quizá(s)“, „(aus)tauschen“, Platzhalter algo/alguien/etw./jdm */
 const ohneAkzent = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'');
-const norm = s => String(s).toLowerCase().replace(/[¿¡?!.,;:"'„“”…]/g,' ').replace(/\s+/g,' ').trim();
+const norm = s => String(s).toLowerCase().replace(/[¿¡?!.,;:"'„“”…—–]/g,' ').replace(/\s+/g,' ').trim();
 const ohneArtikel = s => s.replace(/^(el|la|los|las|un|una|der|die|das|ein|eine)\s+/,'');
 const ART=/^(el|la|los|las|der|die|das)\s/i;
 function kern(s){ // ohne Platzhalter – „tener miedo de algo/de alguien“ → „tener miedo de“
@@ -269,6 +277,41 @@ function pruefe(eingabe,loesung){
   if(vs.some(v=>ohneAkzent(ohneArtikel(v))===ohneAkzent(ohneArtikel(e)))) return {stufe:'fast',hinweis:'Der Artikel gehört dazu: '+voll};
   if(vs.some(v=>v.length>4&&levenshtein(ohneAkzent(e),ohneAkzent(v))===1)) return {stufe:'fast',hinweis:'Kleiner Tippfehler – richtig ist: '+voll};
   return {stufe:'falsch'};
+}
+/* Sätze prüfen: Satzzeichen und Groß-/Kleinschreibung egal, Akzente und kleine Tippfehler = fast richtig */
+function pruefeSatz(eingabe,loesung){
+  const e=norm(eingabe), l=norm(loesung); if(!e) return {stufe:'falsch'};
+  if(e===l) return {stufe:'richtig'};
+  if(ohneAkzent(e)===ohneAkzent(l)) return {stufe:'fast',hinweis:'Achte auf die Akzente: '+loesung};
+  const d=levenshtein(ohneAkzent(e),ohneAkzent(l));
+  if(d<=Math.max(1,Math.floor(l.length/25))) return {stufe:'fast',hinweis:'Kleiner Tippfehler – richtig ist: '+loesung};
+  return {stufe:'falsch'};
+}
+/* Lückensatz: das Wort (auch konjugiert) im Beispielsatz finden */
+function luecke(v){
+  const b=v.beispiel; if(!b||!b.es) return null;
+  const satz=b.es, flach=ohneAkzent(satz.toLowerCase());
+  let basis=String(v.es).split('/').map(x=>x.trim());
+  basis=basis.flatMap(x=>{const m=x.match(/^(.*?),\s*-a\b(.*)$/);return m?[m[1]+m[2],m[1].replace(/o$/,'a')+m[2]]:[x];});
+  basis=basis.map(x=>x.replace(/\([^)]*\)/g,' ').replace(/\b(a |de |en )?(algo|alguien)\b/gi,' ').replace(/^(el|la|los|las)\s+/i,'').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const kand=new Set(basis);
+  basis.forEach(x=>{ const w=x.split(' ');
+    if(v.formen&&v.formen.praesens) v.formen.praesens.forEach(f=>{ const fw=f.split(' '); kand.add([fw[fw.length-1],...w.slice(1)].join(' ')); kand.add([f,...w.slice(1)].join(' ')); });
+    if(/se$/.test(w[0])) kand.add([w[0].replace(/se$/,''),...w.slice(1)].join(' '));
+  });
+  const treffer=s=>{ if(s.length<3) return -1; const re=new RegExp('(^|[^a-zñ])('+ohneAkzent(s.toLowerCase()).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?=$|[^a-zñ])'); const m=re.exec(flach); return m?m.index+m[1].length:-1; };
+  const liste=[...kand].sort((a,b)=>b.length-a.length);
+  for(const k of liste){ const p=treffer(k); if(p>=0) return {text:satz.slice(0,p),loes:satz.slice(p,p+k.length),rest:satz.slice(p+k.length)}; }
+  // konjugierte Form allein (z. B. saber hacer algo → „No sé hablar español.“)
+  if(v.formen&&v.formen.praesens) for(const f of v.formen.praesens.slice().sort((a,b)=>b.length-a.length)){
+    const re=new RegExp('(^|[^a-zñ])('+ohneAkzent(f.toLowerCase())+')(?=$|[^a-zñ])'); const m=re.exec(flach);
+    if(m&&f.length>=2){const p=m.index+m[1].length; return {text:satz.slice(0,p),loes:satz.slice(p,p+f.length),rest:satz.slice(p+f.length)};} }
+  // Notlösung: längstes Wort über den Wortstamm suchen (z. B. participante → participantes)
+  const worte=liste.join(' ').split(' ').filter(w=>w.length>=4).sort((a,b)=>b.length-a.length);
+  const toks=[...satz.matchAll(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g)];
+  for(const w of worte){ const st=ohneAkzent(w.toLowerCase()).slice(0,Math.max(4,w.length-2));
+    const t=toks.find(t=>ohneAkzent(t[0].toLowerCase()).startsWith(st)); if(t) return {text:satz.slice(0,t.index),loes:t[0],rest:satz.slice(t.index+t[0].length)}; }
+  return null;
 }
 
 /* ============ Navigation ============ */
@@ -361,9 +404,12 @@ V.lektion = () => {
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="note">${vs.length} Wörter · ${fae} fällig</span><span class="note">${fortschritt(l.id)} % gelernt</span></div>
     <div class="bar"><i style="width:${fortschritt(l.id)}%"></i></div>
+    ${fortschrittSaetze(l.id)!==null?`<div class="row" style="justify-content:space-between;margin:12px 0 8px"><span class="note">${vokVon([l.id]).filter(v=>v.beispiel).length} Beispielsätze</span><span class="note">${fortschrittSaetze(l.id)} % gelernt</span></div><div class="bar"><i style="width:${fortschrittSaetze(l.id)}%"></i></div>`:''}
     <div style="margin-top:12px">${l.grammatik.length?l.grammatik.map(g=>`<span class="chip">${esc(g)}</span>`).join(''):'<span class="note">Grammatikthemen folgen mit dem Inhaltsverzeichnis.</span>'}</div>
   </div>
   ${abs.length>1?`<h3>${l.typ==='grund'?'Thema':'Abschnitt'}</h3><div class="seg wrap" style="flex-wrap:wrap">${[['','Alle'],...abs.map(a=>[a,a])].map(([k,t])=>`<button data-act="abschnitt" data-ab="${esc(k)}" class="${ab===k?'on':''}">${esc(t)}</button>`).join('')}</div>`:''}
+  <h3>Was üben?</h3>
+  ${lernartSeg(vs.filter(v=>v.beispiel).length)}
   <h3>Richtung</h3>
   ${richtungSeg()}
   <h3>Üben</h3>
@@ -375,8 +421,13 @@ V.lektion = () => {
   </div>
   <h3>Wortliste</h3>
   ${vs.length>60?`<div class="card"><p class="note" style="margin:0">${vs.length} Wörter – wähle oben ein ${l.typ==='grund'?'Thema':'Abschnitt'}, um die Liste zu sehen.</p></div>`:''}
-  <div class="card" ${vs.length>60?'style="display:none"':''}>${vs.map(v=>`<div class="list-item"><span>${esc(v.es)}${v.hinweis?` <span class="note">(${esc(v.hinweis)})</span>`:''}${v.quelle==='eigen'?' <span class="chip" style="margin:0">eigen</span>':''}</span><span class="de">${esc(v.de)}</span></div>`).join('')||'<div class="empty">Noch keine Wörter.</div>'}</div>`;
+  <div class="card" ${vs.length>60?'style="display:none"':''}>${vs.map(v=>`<div class="list-item"><span>${esc(v.es)}${v.hinweis?` <span class="note">(${esc(v.hinweis)})</span>`:''}${v.quelle==='eigen'?' <span class="chip" style="margin:0">eigen</span>':''}${v.beispiel?`<span class="bz">${esc(v.beispiel.es)}</span>`:''}</span><span class="de">${esc(v.de)}${v.beispiel&&v.beispiel.de?`<span class="bz">${esc(v.beispiel.de)}</span>`:''}</span></div>`).join('')||'<div class="empty">Noch keine Wörter.</div>'}</div>`;
 };
+function lernartSeg(nSaetze){
+  const r=S.einst.lernart||'woerter';
+  return `<div class="seg">${[['woerter','Wörter'],['saetze','Sätze'],['beides','Wort + Satz']].map(([k,t])=>`<button data-act="lernart" data-l="${k}" class="${r===k?'on':''}" ${k!=='woerter'&&!nSaetze?'disabled':''}>${t}</button>`).join('')}</div>
+  ${nSaetze?`<p class="note" style="margin:8px 2px 0">${r==='woerter'?'Nur die einzelnen Wörter.':r==='saetze'?'Nur die '+nSaetze+' Beispielsätze aus dem Buch.':'Erst das Wort, dann der passende Satz als Lückentext.'}</p>`:'<p class="note" style="margin:8px 2px 0">In diesem Abschnitt gibt es noch keine Beispielsätze.</p>'}`;
+}
 function richtungSeg(){
   const r=S.einst.richtung;
   return `<div class="seg">${[['es-de','Spanisch → Deutsch'],['de-es','Deutsch → Spanisch'],['mix','Beides']].map(([k,t])=>`<button data-act="richtung" data-r="${k}" class="${r===k?'on':''}">${t}</button>`).join('')}</div>`;
@@ -384,36 +435,58 @@ function richtungSeg(){
 
 /* --- Lernrunde (Karteikarten & Schreiben) --- */
 let runde=null;
-function starteRunde(ids,modus,ab){
+function starteRunde(ids,modus,ab,opt={}){
   const dirs=S.einst.richtung==='mix'?['es-de','de-es']:[S.einst.richtung];
-  let items=[];
-  vokVon(ids,ab).forEach(v=>dirs.forEach(d=>items.push({v,dir:d,k:key(v,d)})));
-  const faelligAlt=items.filter(i=>stand(i.k)&&faellig(i.k)).sort((a,b)=>stand(a.k).faellig.localeCompare(stand(b.k).faellig));
-  const neu=shuffle(items.filter(i=>!stand(i.k)));
-  let auswahl=[...faelligAlt,...neu].slice(0,SESSION_GROESSE);
-  if(!auswahl.length) auswahl=shuffle(items).slice(0,SESSION_GROESSE); // alles gelernt: freies Wiederholen
-  if(!auswahl.length){toast('Hier gibt es noch keine Wörter.');return;}
-  runde={modus,queue:shuffle(auswahl),gesamt:auswahl.length,erledigt:0,richtig:0,offen:false,feedback:null,falschZaehler:{}};
+  const art=opt.art||S.einst.lernart||'woerter';
+  // Jede Einheit ist eine Gruppe: im Modus „Wort + Satz“ folgt auf das Wort direkt sein Lückensatz
+  let gruppen=[];
+  vokVon(ids,ab).forEach(v=>{
+    if(art==='saetze'){ if(v.beispiel) dirs.forEach(d=>gruppen.push([{v,dir:d,typ:'satz',k:key(v,'s-'+d)}])); return; }
+    dirs.forEach(d=>{
+      const g=[{v,dir:d,typ:'wort',zeigeSatz:art==='beides',k:key(v,d)}];
+      if(art==='beides'&&d===dirs[0]){ const lu=luecke(v); if(lu) g.push({v,dir:'es',typ:'lueck',lu,k:key(v,'l')}); }
+      gruppen.push(g);
+    });
+  });
+  const ref=g=>g[0].k, istFaellig=g=>g.some(i=>stand(i.k)&&faellig(i.k)), istNeu=g=>g.some(i=>!stand(i.k));
+  const faelligAlt=gruppen.filter(g=>stand(ref(g))&&istFaellig(g)).sort((a,b)=>stand(ref(a)).faellig.localeCompare(stand(ref(b)).faellig));
+  const neu=shuffle(gruppen.filter(g=>!faelligAlt.includes(g)&&istNeu(g)));
+  const max=art==='beides'?10:SESSION_GROESSE;
+  let auswahl=[...faelligAlt,...neu].slice(0,max);
+  if(!auswahl.length) auswahl=shuffle(gruppen).slice(0,max); // alles gelernt: freies Wiederholen
+  if(!auswahl.length){toast(art==='woerter'?'Hier gibt es noch keine Wörter.':'Hier gibt es noch keine Beispielsätze.');return;}
+  const queue=shuffle(auswahl).flat();
+  runde={modus,art,queue,gesamt:queue.length,erledigt:0,richtig:0,offen:false,feedback:null,falschZaehler:{}};
   go('runde',{});
 }
-function frage(i){return i.dir==='es-de'?{q:i.v.es,a:i.v.de,lab:'Spanisch → Deutsch'}:{q:i.v.de,a:i.v.es+(i.v.hinweis?' ('+i.v.hinweis+')':''),pruef:i.v.es,lab:'Deutsch → Spanisch'};}
+function frage(i){
+  if(i.typ==='satz') return i.dir==='es-de'?{q:i.v.beispiel.es,a:i.v.beispiel.de,lab:'Satz · Spanisch → Deutsch',satz:true,wort:i.v.es+' = '+i.v.de}
+    :{q:i.v.beispiel.de,a:i.v.beispiel.es,pruef:i.v.beispiel.es,lab:'Satz · Deutsch → Spanisch',satz:true,wort:i.v.es+' = '+i.v.de};
+  if(i.typ==='lueck') return {q:esc(i.lu.text)+'<span class="gap">'+(runde&&(runde.offen||runde.feedback)?esc(i.lu.loes):'&nbsp;')+'</span>'+esc(i.lu.rest),html:true,sub:i.v.beispiel.de,a:i.lu.loes,pruef:i.lu.loes,lab:'Lückensatz · Welches Wort fehlt?',luecke:true,wort:i.v.es+' = '+i.v.de};
+  return frageWort(i);
+}
+function frageWort(i){return i.dir==='es-de'?{q:i.v.es,a:i.v.de,lab:'Spanisch → Deutsch'}:{q:i.v.de,a:i.v.es+(i.v.hinweis?' ('+i.v.hinweis+')':''),pruef:i.v.es,lab:'Deutsch → Spanisch'};}
 V.runde = () => {
   if(!runde.queue.length) return rundeEnde();
   const i=runde.queue[0], f=frage(i);
   const kopf=`<div class="prog"><span>${runde.erledigt} / ${runde.gesamt}</span><div class="bar"><i style="width:${runde.erledigt/runde.gesamt*100}%"></i></div><span>${esc(lek(i.v.lektion)?.titel||'')}</span></div>`;
+  const qHTML=`<div class="q${f.satz||f.luecke?' satz':''}">${f.html?f.q:esc(f.q)}</div>${f.sub?`<div class="sub">${esc(f.sub)}</div>`:''}`;
+  const extra=()=>i.zeigeSatz&&i.v.beispiel?`<div class="bsp">${esc(i.v.beispiel.es)}<span class="de">${esc(i.v.beispiel.de)}</span></div>`
+    :(f.satz||f.luecke)&&f.wort?`<div class="hint" style="margin-top:12px">${esc(f.wort)}</div>`:'';
   if(runde.modus==='karten'){
     return kopf+`
     <div class="card flash" data-act="aufdecken">
-      <div class="dir">${f.lab}</div><div class="q">${esc(f.q)}</div>
-      ${runde.offen?`<div class="a">${esc(f.a)}</div>`:'<div class="hint">Tippen zum Aufdecken</div>'}
+      <div class="dir">${f.lab}</div>${qHTML}
+      ${runde.offen?(f.luecke?'':`<div class="a${f.satz?' satz':''}">${esc(f.a)}</div>`)+extra():'<div class="hint">Tippen zum Aufdecken</div>'}
     </div>
     ${runde.offen?`<div class="grid2"><button class="btn bad" data-act="karte" data-ok="0">Wusste ich nicht</button><button class="btn ok" data-act="karte" data-ok="1">Wusste ich</button></div>`:''}`;
   }
   const fb=runde.feedback;
   return kopf+`
-  <div class="card flash" style="min-height:150px;cursor:default"><div class="dir">${f.lab}</div><div class="q">${esc(f.q)}</div></div>
-  <input class="inp" id="antwort" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Deine Antwort" ${fb?'disabled':''}>
-  ${i.dir==='de-es'&&!fb?`<div class="keys">${AKZENTE.map(a=>`<button data-act="key" data-k="${a}">${a}</button>`).join('')}</div>`:''}
+  <div class="card flash" style="min-height:150px;cursor:default"><div class="dir">${f.lab}</div>${qHTML}${fb?extra():''}</div>
+  ${f.satz?`<textarea class="inp" id="antwort" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ganzen Satz schreiben" ${fb?'disabled':''}></textarea>`
+    :`<input class="inp" id="antwort" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${f.luecke?'Fehlendes Wort':'Deine Antwort'}" ${fb?'disabled':''}>`}
+  ${(i.dir==='de-es'||i.typ==='lueck')&&!fb?`<div class="keys">${AKZENTE.map(a=>`<button data-act="key" data-k="${a}">${a}</button>`).join('')}</div>`:''}
   ${fb?feedbackHTML(fb,f.a):''}
   <div style="margin-top:12px">${fb
     ?`<div class="grid2">${fb.stufe==='falsch'?'<button class="btn" data-act="doch">Ich hatte recht</button>':'<span></span>'}<button class="btn primary" data-act="weiter" id="weiterBtn">Weiter</button></div>`
@@ -558,7 +631,7 @@ Antworte NUR mit einem JSON-Codeblock in genau diesem Format, ohne weitere Erkl�
 {
   "lektion": {"nr": ${nr}, "titel": "Titel der Lektion", "grammatik": ["Grammatikthema 1", "Grammatikthema 2"]},
   "vokabeln": [
-    {"es": "el amigo", "de": "der Freund", "wortart": "Nomen", "abschnitt": "Primer paso"},
+    {"es": "el amigo", "de": "der Freund", "wortart": "Nomen", "abschnitt": "Primer paso", "beispiel": {"es": "Pablo es mi mejor amigo.", "de": "Pablo ist mein bester Freund."}},
     {"es": "pedir perdón a alguien", "de": "sich bei jdm entschuldigen", "wortart": "Verb", "abschnitt": "Bloque B", "hinweis": "-i-", "infinitiv": "pedir", "praesens": ["pido","pides","pide","pedimos","pedís","piden"]}
   ]
 }
@@ -568,7 +641,8 @@ Regeln:
 - Mehrere deutsche Bedeutungen mit Semikolon trennen, genau wie im Buch.
 - "abschnitt" ist die Überschrift im Buch (z. B. Primer paso, Bloque A, Bloque B).
 - Hinweise in Klammern wie (-i-), (c-qu) oder (irr.) nicht ins Wort schreiben, sondern in "hinweis".
-- Beispielsätze (blau gedruckt) und die englischen/französischen/lateinischen Vergleichswörter weglassen.
+- Steht unter einem Wort ein blau gedruckter Beispielsatz, diesen mit Übersetzung in "beispiel" übernehmen ({"es": "…", "de": "…"}), genau wie im Buch. Wörter ohne Beispielsatz bekommen kein "beispiel".
+- Die englischen/französischen/lateinischen Vergleichswörter weglassen.
 - Spanische Akzente und ñ genau übernehmen.
 - Bei Verben "infinitiv" und "praesens" mit allen 6 Formen (yo, tú, él, nosotros, vosotros, ellos) angeben, bei reflexiven Verben mit Pronomen (me alegro …).
 - Wortart ist eins von: Nomen, Verb, Adjektiv, Adverb, Ausdruck, Fragewort, Sonstiges.
@@ -598,20 +672,23 @@ function importVerarbeiten(text){
   if(!Array.isArray(d.vokabeln)||!d.vokabeln.length) throw new Error('Es sind keine Vokabeln enthalten.');
   const nr=+d.lektion.nr, id='U'+pad(nr,2);
   let l=lek(id);
-  if(!l){l={id,nr,titel:d.lektion.titel||('Lektion '+nr),grammatik:Array.isArray(d.lektion.grammatik)?d.lektion.grammatik.filter(Boolean):[]};S.inhalt.lektionen.push(l);}
+  if(!l){l={id,nr,titel:d.lektion.titel||('Unidad '+nr),grammatik:Array.isArray(d.lektion.grammatik)?d.lektion.grammatik.filter(Boolean):[]};S.inhalt.lektionen.push(l);}
   else{ if(d.lektion.titel) l.titel=d.lektion.titel; if(Array.isArray(d.lektion.grammatik)&&d.lektion.grammatik.length) l.grammatik=d.lektion.grammatik; }
-  const vorhanden=new Set(vokVon([id]).map(v=>norm(v.es)));
-  let seq=vokVon([id]).filter(v=>v.quelle==='buch').length, neu=0, doppelt=0;
+  const vorhanden=new Map(vokVon([id]).map(v=>[norm(v.es),v]));
+  const bsp=x=>x.beispiel&&x.beispiel.es&&x.beispiel.de?{es:String(x.beispiel.es).trim(),de:String(x.beispiel.de).trim()}:null;
+  let seq=vokVon([id]).filter(v=>v.quelle==='buch').length, neu=0, doppelt=0, saetze=0;
   d.vokabeln.forEach(x=>{
     if(!x||!x.es||!x.de) return;
-    if(vorhanden.has(norm(x.es))){doppelt++;return;}
+    const alt=vorhanden.get(norm(x.es));
+    if(alt){doppelt++; const b=bsp(x); if(b&&!alt.beispiel){alt.beispiel=b;saetze++;} return;}
     seq++; const v={id:id+'-'+pad(seq,3),lektion:id,es:String(x.es).trim(),de:String(x.de).trim(),wortart:x.wortart||'',quelle:'buch'};
     if(x.abschnitt) v.abschnitt=String(x.abschnitt); if(x.hinweis) v.hinweis=String(x.hinweis);
     if(Array.isArray(x.praesens)&&x.praesens.length===6) v.formen={inf:x.infinitiv||v.es.split(' ')[0],praesens:x.praesens.map(String)};
-    S.inhalt.vokabeln.push(v); vorhanden.add(norm(v.es)); neu++;
+    const b=bsp(x); if(b){v.beispiel=b;saetze++;}
+    S.inhalt.vokabeln.push(v); vorhanden.set(norm(v.es),v); neu++;
   });
   S.inhalt.stand=new Date().toISOString(); speichern();
-  return {l,neu,doppelt};
+  return {l,neu,doppelt,saetze};
 }
 
 /* --- Abzeichen --- */
@@ -695,7 +772,8 @@ function mergeInhalt(remote){
     S.inhalt={stand:remote.stand,lektionen:remote.lektionen||[],vokabeln:[...(remote.vokabeln||[]),...behalten]};
   } else {
     S.inhalt.lektionen=mergeListe(S.inhalt.lektionen,remote.lektionen||[]);
-    S.inhalt.vokabeln=mergeListe(S.inhalt.vokabeln,remote.vokabeln||[]);
+    const lokalNeuer=(S.inhalt.stand||'')>(remote.stand||'');
+    S.inhalt.vokabeln=lokalNeuer?mergeListe(remote.vokabeln||[],S.inhalt.vokabeln):mergeListe(S.inhalt.vokabeln,remote.vokabeln||[]);
   }
 }
 function bereinigen(){ const ids=new Set(S.inhalt.vokabeln.map(v=>v.id)); for(const k in S.lernstand){ if(!ids.has(k.split('|')[0])) delete S.lernstand[k]; } }
@@ -780,19 +858,20 @@ document.addEventListener('click', async e=>{
   const a=el.dataset.act;
   switch(a){
     case 'home': verlauf.length=0; view={name:'home'}; render(); break;
-    case 'schnell': if(!L().length){toast('Noch keine Lektionen da.');break;} starteRunde(L().map(l=>l.id),'karten'); break;
+    case 'schnell': if(!L().length){toast('Noch keine Lektionen da.');break;} starteRunde(L().map(l=>l.id),'karten',undefined,{art:'woerter'}); break;
     case 'lektion': S.einst.letzteLektion=el.dataset.id; speichern(); go('lektion',{id:el.dataset.id}); break;
     case 'richtung': S.einst.richtung=el.dataset.r; speichern(); render(); break;
+    case 'lernart': S.einst.lernart=el.dataset.l; speichern(); render(); break;
     case 'start': starteRunde([view.id],el.dataset.modus,view.ab); break;
     case 'abschnitt': view.ab=el.dataset.ab; render(); break;
     case 'aufdecken': if(!runde.offen){runde.offen=true;render();} break;
     case 'karte': rundeAntwort(el.dataset.ok==='1'); break;
     case 'key': { const z=$('#'+(el.dataset.ziel||'antwort')); if(z&&!z.disabled){const p=z.selectionStart??z.value.length; z.value=z.value.slice(0,p)+el.dataset.k+z.value.slice(z.selectionEnd??p); z.focus(); z.setSelectionRange(p+1,p+1);} break; }
-    case 'pruefen': { const i=runde.queue[0]; runde.feedback=pruefe($('#antwort').value,frage(i).pruef||frage(i).a); runde.feedback.eingabe=$('#antwort').value; render(); $('#antwort').value=runde.feedback.eingabe; break; }
+    case 'pruefen': { const i=runde.queue[0]; const fr=frage(i); runde.feedback=(fr.satz?pruefeSatz:pruefe)($('#antwort').value,fr.pruef||fr.a); runde.feedback.eingabe=$('#antwort').value; render(); $('#antwort').value=runde.feedback.eingabe; break; }
     case 'weissnicht': runde.feedback={stufe:'falsch',eingabe:''}; render(); break;
     case 'doch': runde.feedback.stufe='richtig'; rundeAntwort(true); break;
     case 'weiter': rundeAntwort(runde.feedback.stufe!=='falsch'); break;
-    case 'nochmal': { const prev=verlauf.pop()||{name:'home'}; view=prev; starteRunde(prev.name==='lektion'?[prev.id]:L().map(l=>l.id),runde.modus,prev.ab); break; }
+    case 'nochmal': { const prev=verlauf.pop()||{name:'home'}; view=prev; starteRunde(prev.name==='lektion'?[prev.id]:L().map(l=>l.id),runde.modus,prev.ab,{art:runde.art}); break; }
     case 'konj': starteKonj([view.id],view.ab); break;
     case 'konjPruefen': { const a2=konj.aufgaben[0]; const val=$('#antwort').value; konj.feedback=pruefe(val,a2.v.formen.praesens[a2.ix]); konj.feedback.eingabe=val; render(); $('#antwort').value=val; break; }
     case 'konjWeiter': { const ok=konj.feedback.stufe!=='falsch'; if(ok){konj.richtig++;S.spiel.konjRichtig++; if(S.spiel.konjRichtig>=50)gibAbzeichen('konj50');} aktivitaet(); konj.aufgaben.shift(); konj.feedback=null; render(); break; }
@@ -814,7 +893,7 @@ document.addEventListener('click', async e=>{
     case 'importKopie': { const nr=+$('#iNr').value||1; const ok=await kopiere(importAuftrag(nr)); toast(ok?'Auftrag kopiert – jetzt in ChatGPT einfügen und das Foto anhängen.':'Kopieren hat nicht geklappt.'); break; }
     case 'importPruefen': {
       try{const r=importVerarbeiten($('#iJson').value);
-        $('#iFb').innerHTML=`<div class="fb ok">Lektion ${r.l.nr} „${esc(r.l.titel)}“: ${r.neu} neue Wörter übernommen${r.doppelt?`, ${r.doppelt} waren schon da`:''}.</div><button class="btn block" style="margin-top:10px" data-act="lektion" data-id="${r.l.id}">Zur Lektion</button>`;
+        $('#iFb').innerHTML=`<div class="fb ok">Lektion ${r.l.nr} „${esc(r.l.titel)}“: ${r.neu} neue Wörter übernommen${r.doppelt?`, ${r.doppelt} waren schon da`:''}${r.saetze?`, ${r.saetze} Beispielsätze dazu`:''}.</div><button class="btn block" style="margin-top:10px" data-act="lektion" data-id="${r.l.id}">Zur Lektion</button>`;
         $('#iJson').value='';}
       catch(err){$('#iFb').innerHTML=`<div class="fb err">Das hat nicht geklappt: ${esc(err.message)} Kopiere am besten die komplette Antwort von ChatGPT noch einmal.</div>`;}
       break; }
